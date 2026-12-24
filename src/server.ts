@@ -1,21 +1,15 @@
-import 'dotenv/config';
 import mongoose from 'mongoose';
 import app from './app';
-
-const PORT = Number(process.env.PORT) || 5000;
-const MONGO_URI = process.env.MONGO_URI;
+import config from './app/config';
 
 let connectionPromise: Promise<typeof mongoose> | undefined;
 
 const connectToDatabase = async () => {
-  if (!MONGO_URI) {
+  if (!config.mongoUri) {
     throw new Error('MONGO_URI is not defined in environment variables');
   }
-if (!connectionPromise) {
-  connectionPromise = mongoose.connect(MONGO_URI);
-}
-
-return connectionPromise;
+  connectionPromise ??= mongoose.connect(config.mongoUri);
+  return connectionPromise;
 };
 
 const handler = async (req: Parameters<typeof app>[0], res: Parameters<typeof app>[1]) => {
@@ -28,8 +22,8 @@ export default handler;
 async function main() {
   try {
     await connectToDatabase();
-    app.listen(PORT, () => {
-      console.log(`SondhaStore server listening on port ${PORT}`);
+    app.listen(config.port, () => {
+      console.log(`SondhaStore server listening on port ${config.port}`);
     });
   } catch (error) {
     console.error('Failed to start server:', error);
