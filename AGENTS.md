@@ -109,9 +109,9 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
   2. **Only after** successful server verification: update `paymentStatus: 'paid'`, `orderStatus: 'Paid'`, save `transactionId`, and decrement `Saree.stock`.
 
 ### User Governance & Stats
-- `GET /api/users` (`verifyToken` + `verifyAdmin`) — View all users (exclude password hashes).
-- `PATCH /api/users/:id/role` (`verifyToken` + `verifySuperAdmin`) — Change role (`user` ↔ `admin`).
-- `PATCH /api/users/:id/block` (`verifyToken` + `verifySuperAdmin`) — Block/unblock user.
+- `GET /api/users` (`verifyToken` + `verifyAdmin`) — View all users (exclude password hashes) with optional `search` (`name`/`email`), `role`, and `isBlocked` (`true`/`false`) filters, newest first, and top-level `meta: { page, limit, total, totalPages }` (`page=1`, `limit=12`, max `100`).
+- `PATCH /api/users/:id/role` (`verifyToken` + `verifySuperAdmin`) — Explicit `{ role: 'user' | 'admin' }`; rejects self-modification (`400`) and modifying any `super_admin` (`403`).
+- `PATCH /api/users/:id/block` (`verifyToken` + `verifySuperAdmin`) — Explicit `{ isBlocked: boolean }` (idempotent); rejects self-modification (`400`) and modifying any `super_admin` (`403`).
 - `GET /api/stats/dashboard` (`verifyToken`) — Real DB counts/totals tailored to caller's role (`user`: order count & total spent; `admin`/`super_admin`: total revenue, total orders, pending orders, total sarees, total users).
 
 ---
@@ -123,7 +123,8 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 3. **Phase 3 — CRUD & Governance APIs (In Progress):**
    - **Sarees CRUD (Complete):** `GET /api/sarees`, `GET /api/sarees/:id`, `POST /api/sarees`, `PATCH /api/sarees/:id`, and `DELETE /api/sarees/:id` implemented (`src/app/modules/saree/`, registered at `/api/sarees` in `src/app/routes/index.ts`).
    - **Orders CRUD (Complete):** `GET /api/orders/my-orders`, `GET /api/orders`, `PATCH /api/orders/:id`, `DELETE /api/orders/:id`, and `PATCH /api/orders/:id/status` implemented (`src/app/modules/order/`, registered at `/api/orders` in `src/app/routes/index.ts`).
-   - **Remaining:** User Governance APIs and Dashboard Stats API.
+   - **User Governance APIs (Complete):** `GET /api/users`, `PATCH /api/users/:id/role`, and `PATCH /api/users/:id/block` implemented (`src/app/modules/user/`, registered at `/api/users` in `src/app/routes/index.ts`).
+   - **Remaining:** Dashboard Stats API.
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
 

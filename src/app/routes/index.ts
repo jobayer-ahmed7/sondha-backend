@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AuthRoutes } from '../modules/auth/auth.routes';
 import { OrderRoutes } from '../modules/order/order.routes';
 import { SareeRoutes } from '../modules/saree/saree.routes';
+import { UserRoutes } from '../modules/user/user.routes';
 
 const router = Router();
 
@@ -17,6 +18,10 @@ const moduleRoutes = [
   {
     path: '/orders',
     route: OrderRoutes,
+  },
+  {
+    path: '/users',
+    route: UserRoutes,
   },
 ];
 
