@@ -11,7 +11,7 @@
 - **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `google-auth-library`, `cors` (configured for `CLIENT_URL`)
 - **Validation:** `zod` (v4) for all request body/query/param validation
 - **Payment Gateway:** SSLCommerz (Sandbox Mode) with mandatory server-side verification
-- **Folder Structure:** Module-based under `src/app/modules/{auth,user,saree,order}/`, central router in `src/app/routes/index.ts`, shared middlewares in `src/app/middlewares/` (including `validateRequest.ts`), and helpers in `src/app/utils/` (including `jwt.ts`)
+- **Folder Structure:** Module-based under `src/app/modules/{auth,user,saree,order}/`, central router in `src/app/routes/index.ts`, shared middlewares in `src/app/middlewares/` (including `validateRequest.ts` and `verifyToken.ts`), type augmentations in `src/app/interface/index.d.ts`, and helpers in `src/app/utils/` (including `jwt.ts`)
 
 ---
 
@@ -69,7 +69,7 @@ All 3 schemas use `timestamps: true` (`createdAt`, `updatedAt`) and live under `
 ## 4. Middleware & NextAuth Integration Contract
 
 ### Middleware
-- `verifyToken`: Reads `Authorization: Bearer <token>`, validates JWT, attaches `req.user` (`userId`, `role`), and rejects blocked users (`isBlocked === true`) or invalid/expired tokens.
+- `verifyToken`: Reads `Authorization: Bearer <token>`, validates JWT via `verifyAccessToken`, checks DB existence (`401`) and `isBlocked === true` (`403`), and attaches `req.user` (`{ userId, role }` from the JWT payload).
 - `verifyAdmin`: Allows `admin` and `super_admin`.
 - `verifySuperAdmin`: Allows **only** `super_admin`.
 - Global error-handling middleware must catch Zod, Mongoose, and application errors cleanly.
@@ -119,7 +119,7 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 ## 6. Sequential Backend Build Checklist
 
 1. **Phase 1 — Setup & Models:** Configure `.env`, MongoDB Atlas connection, CORS, global error handler, and `User`, `Saree`, `Order` Mongoose schemas.
-2. **Phase 2 — Auth & Middleware:** `/api/auth/register`, `/api/auth/login`, and `/api/auth/google` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/validateRequest.ts`, `src/app/routes/index.ts`). Remaining: `verifyToken`, `verifyAdmin`, and `verifySuperAdmin`.
+2. **Phase 2 — Auth & Middleware:** `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, and `verifyToken` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/validateRequest.ts`, `src/app/middlewares/verifyToken.ts`, `src/app/interface/index.d.ts`, `src/app/routes/index.ts`). Remaining: `verifyAdmin` and `verifySuperAdmin`.
 3. **Phase 3 — CRUD & Governance APIs:** Implement Sarees CRUD, Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
