@@ -30,5 +30,13 @@ export const loginValidationSchema = z.object({
     .min(1, 'Password is required'),
 });
 
+export const googleAuthValidationSchema = z.object({
+  idToken: z
+    .string({ error: 'Google ID token is required' })
+    .trim()
+    .min(1, 'Google ID token is required'),
+});
+
 export type TRegisterInput = z.infer<typeof registerValidationSchema>;
 export type TLoginInput = z.infer<typeof loginValidationSchema>;
+export type TGoogleAuthInput = z.infer<typeof googleAuthValidationSchema>;
