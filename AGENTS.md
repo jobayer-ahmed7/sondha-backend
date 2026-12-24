@@ -11,7 +11,7 @@
 - **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `google-auth-library`, `cors` (configured for `CLIENT_URL`)
 - **Validation:** `zod` (v4) for all request body/query/param validation
 - **Payment Gateway:** SSLCommerz (Sandbox Mode) with mandatory server-side verification
-- **Folder Structure:** Module-based under `src/app/modules/{auth,user,saree,order}/`, central router in `src/app/routes/index.ts`, shared middlewares in `src/app/middlewares/` (including `validateRequest.ts`, `verifyToken.ts`, `verifyAdmin.ts`, and `verifySuperAdmin.ts`), type augmentations in `src/app/interface/index.d.ts`, and helpers in `src/app/utils/` (including `jwt.ts`)
+- **Folder Structure:** Module-based under `src/app/modules/{auth,user,saree,order,stats}/`, central router in `src/app/routes/index.ts`, shared middlewares in `src/app/middlewares/` (including `validateRequest.ts`, `verifyToken.ts`, `verifyAdmin.ts`, and `verifySuperAdmin.ts`), type augmentations in `src/app/interface/index.d.ts`, and helpers in `src/app/utils/` (including `jwt.ts`)
 
 ---
 
@@ -112,7 +112,7 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 - `GET /api/users` (`verifyToken` + `verifyAdmin`) — View all users (exclude password hashes) with optional `search` (`name`/`email`), `role`, and `isBlocked` (`true`/`false`) filters, newest first, and top-level `meta: { page, limit, total, totalPages }` (`page=1`, `limit=12`, max `100`).
 - `PATCH /api/users/:id/role` (`verifyToken` + `verifySuperAdmin`) — Explicit `{ role: 'user' | 'admin' }`; rejects self-modification (`400`) and modifying any `super_admin` (`403`).
 - `PATCH /api/users/:id/block` (`verifyToken` + `verifySuperAdmin`) — Explicit `{ isBlocked: boolean }` (idempotent); rejects self-modification (`400`) and modifying any `super_admin` (`403`).
-- `GET /api/stats/dashboard` (`verifyToken`) — Real DB counts/totals tailored to caller's role (`user`: order count & total spent; `admin`/`super_admin`: total revenue, total orders, pending orders, total sarees, total users).
+- `GET /api/stats/dashboard` (`verifyToken`) — Real DB counts/totals tailored to caller's role (`user`: `{ role, totalOrders, pendingOrders, totalSpent }`; `admin`/`super_admin`: `{ role, totalRevenue, totalOrders, pendingOrders, totalSarees, totalUsers }`). Revenue and `totalSpent` include orders where `paymentStatus === 'paid'` OR `orderStatus` is in `['Paid', 'Approved', 'Completed']`.
 
 ---
 
@@ -120,11 +120,11 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 
 1. **Phase 1 — Setup & Models:** Configure `.env`, MongoDB Atlas connection, CORS, global error handler, and `User`, `Saree`, `Order` Mongoose schemas.
 2. **Phase 2 — Auth & Middleware (Complete):** `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/{validateRequest,verifyToken,verifyAdmin,verifySuperAdmin}.ts`, `src/app/interface/index.d.ts`, `src/app/routes/index.ts`).
-3. **Phase 3 — CRUD & Governance APIs (In Progress):**
-   - **Sarees CRUD (Complete):** `GET /api/sarees`, `GET /api/sarees/:id`, `POST /api/sarees`, `PATCH /api/sarees/:id`, and `DELETE /api/sarees/:id` implemented (`src/app/modules/saree/`, registered at `/api/sarees` in `src/app/routes/index.ts`).
-   - **Orders CRUD (Complete):** `GET /api/orders/my-orders`, `GET /api/orders`, `PATCH /api/orders/:id`, `DELETE /api/orders/:id`, and `PATCH /api/orders/:id/status` implemented (`src/app/modules/order/`, registered at `/api/orders` in `src/app/routes/index.ts`).
-   - **User Governance APIs (Complete):** `GET /api/users`, `PATCH /api/users/:id/role`, and `PATCH /api/users/:id/block` implemented (`src/app/modules/user/`, registered at `/api/users` in `src/app/routes/index.ts`).
-   - **Remaining:** Dashboard Stats API.
+3. **Phase 3 — CRUD & Governance APIs (Complete):**
+   - **Sarees CRUD:** `GET /api/sarees`, `GET /api/sarees/:id`, `POST /api/sarees`, `PATCH /api/sarees/:id`, and `DELETE /api/sarees/:id` (`src/app/modules/saree/`, `/api/sarees`).
+   - **Orders CRUD:** `GET /api/orders/my-orders`, `GET /api/orders`, `PATCH /api/orders/:id`, `DELETE /api/orders/:id`, and `PATCH /api/orders/:id/status` (`src/app/modules/order/`, `/api/orders`).
+   - **User Governance APIs:** `GET /api/users`, `PATCH /api/users/:id/role`, and `PATCH /api/users/:id/block` (`src/app/modules/user/`, `/api/users`).
+   - **Stats Overview API:** `GET /api/stats/dashboard` (`src/app/modules/stats/`, `/api/stats`).
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
 
