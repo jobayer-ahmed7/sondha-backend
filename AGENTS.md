@@ -1,0 +1,119 @@
+# AGENTS.md — SondhaStore Backend (`sondha-backend`)
+
+> **Agent Context:** Architecture, schemas, API contracts, and sequential build checklist for the **SondhaStore Backend** (single-seller Saree E-Commerce REST API). Follow phases sequentially with atomic, meaningful Git commits.
+
+---
+
+## 1. Tech Stack & Project Structure
+
+- **Runtime & Language:** Node.js, TypeScript (`src/server.ts`, `tsx watch` in dev, `tsc` → `dist/server.js` in prod)
+- **Framework & DB:** Express 5 (`express`), Mongoose (`mongoose` / MongoDB Atlas)
+- **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `cors` (configured for `CLIENT_URL`)
+- **Validation:** `zod` (v4) for all request body/query/param validation
+- **Payment Gateway:** SSLCommerz (Sandbox Mode) with mandatory server-side verification
+
+---
+
+## 2. Environment Variables (`.env`)
+
+Never hardcode secrets. Required variables:
+- `PORT`
+- `MONGO_URI`
+- `JWT_SECRET`
+- `PAYMENT_SECRET` (SSLCommerz store credentials)
+- `GOOGLE_CLIENT_ID`
+- `CLIENT_URL` (Frontend origin for CORS, e.g. `http://localhost:3000` / Vercel URL)
+
+---
+
+## 3. Database Schemas (Mongoose)
+
+1. **`User`**
+   - `name`: String
+   - `email`: String (unique)
+   - `password`: String (hashed with `bcryptjs`, optional if `authProvider === 'google'`)
+   - `authProvider`: Enum `['local', 'google']`
+   - `role`: Enum `['user', 'admin', 'super_admin']` (default: `'user'`)
+   - `isBlocked`: Boolean (default: `false`)
+
+2. **`Saree`**
+   - `title`: String
+   - `category`: String
+   - `fabric`: String
+   - `color`: String
+   - `price`: Number
+   - `stock`: Number
+   - `imageUrl`: String
+   - `description`: String
+   - `createdAt`: Date
+
+3. **`Order`**
+   - `userId`: ObjectId (ref: `User`)
+   - `items`: Array of `{ sareeId, title, price, quantity }`
+   - `totalAmount`: Number
+   - `paymentStatus`: Enum `['unpaid', 'paid', 'failed']`
+   - `transactionId`: String
+   - `orderStatus`: Enum `['Pending', 'Paid', 'Approved', 'Completed', 'Cancelled']`
+   - `shippingAddress`: String / Object
+   - `createdAt`: Date
+
+---
+
+## 4. Middleware & NextAuth Integration Contract
+
+### Middleware
+- `verifyToken`: Reads `Authorization: Bearer <token>`, validates JWT, attaches `req.user` (`userId`, `role`), and rejects blocked users (`isBlocked === true`) or invalid/expired tokens.
+- `verifyAdmin`: Allows `admin` and `super_admin`.
+- `verifySuperAdmin`: Allows **only** `super_admin`.
+- Global error-handling middleware must catch Zod, Mongoose, and application errors cleanly.
+
+### Auth Endpoints (Consumed by Frontend NextAuth)
+Return consistent JSON `{ user: { id, name, email, role }, accessToken }` so NextAuth (`CredentialsProvider` and `GoogleProvider`) can store `accessToken` and `role` in its `httpOnly` session cookie:
+- `POST /api/auth/register` — Zod validation, hash password with `bcryptjs`, create user (`role: 'user'`), issue JWT (`userId`, `role`).
+- `POST /api/auth/login` — Zod validation, verify password, reject if `isBlocked === true`, issue JWT.
+- `POST /api/auth/google` — Verify Google ID token (`GOOGLE_CLIENT_ID`), find or create user (`authProvider: 'google'`), reject if `isBlocked === true`, issue JWT.
+
+---
+
+## 5. API Contract
+
+### Sarees CRUD
+- `GET /api/sarees` (public) — Server-side search, filter (`category`, `fabric`, price range), sort (price/newest), and pagination (`page`, `limit`).
+- `GET /api/sarees/:id` (public) — Single saree details.
+- `POST /api/sarees` (`verifyToken` + `verifyAdmin` + Zod validation)
+- `PATCH /api/sarees/:id` (`verifyToken` + `verifyAdmin` + Zod validation)
+- `DELETE /api/sarees/:id` (`verifyToken` + `verifyAdmin`)
+
+### Orders CRUD
+- `GET /api/orders/my-orders` (`verifyToken`) — Logged-in user's orders & payment status only.
+- `PATCH /api/orders/:id` (`verifyToken`) — Ownership check: user can edit shipping address only while `orderStatus === 'Pending'`.
+- `DELETE /api/orders/:id` (`verifyToken`) — Ownership check: user can cancel/delete only while `orderStatus === 'Pending'`.
+- `GET /api/orders` (`verifyToken` + `verifyAdmin`) — All store orders and payments.
+- `PATCH /api/orders/:id/status` (`verifyToken` + `verifyAdmin`) — Enforce valid status flow: `Pending` → `Paid` → `Approved` → `Completed` (or `Cancelled`).
+
+### Checkout & Payment Verification (Critical Business Rules)
+- `POST /api/orders/checkout` (`verifyToken`)
+  1. Compute prices/totals on the server from DB `Saree` records (never trust client totals).
+  2. Verify every item has sufficient `stock` in DB (prevent overselling/negative stock).
+  3. Create order with `orderStatus: 'Pending'` and `paymentStatus: 'unpaid'`.
+  4. Initiate SSLCommerz sandbox payment session.
+- `POST /api/payments/verify`
+  1. Verify payment directly with SSLCommerz **on the server**.
+  2. **Only after** successful server verification: update `paymentStatus: 'paid'`, `orderStatus: 'Paid'`, save `transactionId`, and decrement `Saree.stock`.
+
+### User Governance & Stats
+- `GET /api/users` (`verifyToken` + `verifyAdmin`) — View all users (exclude password hashes).
+- `PATCH /api/users/:id/role` (`verifyToken` + `verifySuperAdmin`) — Change role (`user` ↔ `admin`).
+- `PATCH /api/users/:id/block` (`verifyToken` + `verifySuperAdmin`) — Block/unblock user.
+- `GET /api/stats/dashboard` (`verifyToken`) — Real DB counts/totals tailored to caller's role (`user`: order count & total spent; `admin`/`super_admin`: total revenue, total orders, pending orders, total sarees, total users).
+
+---
+
+## 6. Sequential Backend Build Checklist
+
+1. **Phase 1 — Setup & Models:** Configure `.env`, MongoDB Atlas connection, CORS, global error handler, and `User`, `Saree`, `Order` Mongoose schemas.
+2. **Phase 2 — Auth & Middleware:** Implement `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin`.
+3. **Phase 3 — CRUD & Governance APIs:** Implement Sarees CRUD, Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
+4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
+5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
+
