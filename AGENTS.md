@@ -11,6 +11,7 @@
 - **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `cors` (configured for `CLIENT_URL`)
 - **Validation:** `zod` (v4) for all request body/query/param validation
 - **Payment Gateway:** SSLCommerz (Sandbox Mode) with mandatory server-side verification
+- **Folder Structure:** Module-based under `src/app/modules/{user,saree,order}/` (`*.interface.ts`, `*.model.ts`, plus upcoming validations/services/controllers/routes)
 
 ---
 
@@ -28,34 +29,39 @@ Never hardcode secrets. Required variables:
 
 ## 3. Database Schemas (Mongoose)
 
-1. **`User`**
-   - `name`: String
-   - `email`: String (unique)
-   - `password`: String (hashed with `bcryptjs`, optional if `authProvider === 'google'`)
-   - `authProvider`: Enum `['local', 'google']`
+All 3 schemas use `timestamps: true` (`createdAt`, `updatedAt`) and live under `src/app/modules/{user,saree,order}/` (`*.interface.ts` + `*.model.ts`).
+
+1. **`User`** (`src/app/modules/user/`)
+   - `name`: String (required, trimmed)
+   - `email`: String (required, unique, lowercase, trimmed)
+   - `password`: String (hashed with `bcryptjs` in `pre('save')` hook, `select: false`, required only when `authProvider === 'local'`)
+   - `authProvider`: Enum `['local', 'google']` (default: `'local'`)
    - `role`: Enum `['user', 'admin', 'super_admin']` (default: `'user'`)
+   - `avatarUrl`: String (optional)
    - `isBlocked`: Boolean (default: `false`)
+   - `timestamps`: `true` (`createdAt`, `updatedAt`)
 
-2. **`Saree`**
-   - `title`: String
-   - `category`: String
-   - `fabric`: String
-   - `color`: String
-   - `price`: Number
-   - `stock`: Number
-   - `imageUrl`: String
-   - `description`: String
-   - `createdAt`: Date
+2. **`Saree`** (`src/app/modules/saree/`)
+   - `title`: String (required, trimmed)
+   - `category`: String (required, trimmed, free-form)
+   - `fabric`: String (required, trimmed, free-form)
+   - `color`: String (required, trimmed)
+   - `price`: Number (required, min: `0`)
+   - `stock`: Number (required, min: `0`)
+   - `imageUrl`: String (required, single image)
+   - `description`: String (required)
+   - `timestamps`: `true` (`createdAt`, `updatedAt`)
+   - Indexes: `category`, `fabric`, `price`, `createdAt`, plus text index on `title` & `description`
 
-3. **`Order`**
-   - `userId`: ObjectId (ref: `User`)
-   - `items`: Array of `{ sareeId, title, price, quantity }`
-   - `totalAmount`: Number
-   - `paymentStatus`: Enum `['unpaid', 'paid', 'failed']`
-   - `transactionId`: String
-   - `orderStatus`: Enum `['Pending', 'Paid', 'Approved', 'Completed', 'Cancelled']`
-   - `shippingAddress`: String / Object
-   - `createdAt`: Date
+3. **`Order`** (`src/app/modules/order/`)
+   - `userId`: ObjectId (ref: `User`, required)
+   - `items`: Array of `{ sareeId, title, price, quantity, imageUrl }` (`_id: false`)
+   - `totalAmount`: Number (required, min: `0`)
+   - `paymentStatus`: Enum `['unpaid', 'paid', 'failed']` (default: `'unpaid'`)
+   - `transactionId`: String (optional, `unique` + `sparse` index)
+   - `orderStatus`: Enum `['Pending', 'Paid', 'Approved', 'Completed', 'Cancelled']` (default: `'Pending'`)
+   - `shippingAddress`: Object `{ fullName, phone, street, city }` (`_id: false`, required)
+   - `timestamps`: `true` (`createdAt`, `updatedAt`)
 
 ---
 
@@ -68,7 +74,7 @@ Never hardcode secrets. Required variables:
 - Global error-handling middleware must catch Zod, Mongoose, and application errors cleanly.
 
 ### Auth Endpoints (Consumed by Frontend NextAuth)
-Return consistent JSON `{ user: { id, name, email, role }, accessToken }` so NextAuth (`CredentialsProvider` and `GoogleProvider`) can store `accessToken` and `role` in its `httpOnly` session cookie:
+Return consistent JSON `{ user: { id, name, email, role, avatarUrl }, accessToken }` so NextAuth (`CredentialsProvider` and `GoogleProvider`) can store `accessToken` and `role` in its `httpOnly` session cookie:
 - `POST /api/auth/register` — Zod validation, hash password with `bcryptjs`, create user (`role: 'user'`), issue JWT (`userId`, `role`).
 - `POST /api/auth/login` — Zod validation, verify password, reject if `isBlocked === true`, issue JWT.
 - `POST /api/auth/google` — Verify Google ID token (`GOOGLE_CLIENT_ID`), find or create user (`authProvider: 'google'`), reject if `isBlocked === true`, issue JWT.
