@@ -92,11 +92,11 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 - `DELETE /api/sarees/:id` (`verifyToken` + `verifyAdmin`) — Hard delete via `findByIdAndDelete`.
 
 ### Orders CRUD
-- `GET /api/orders/my-orders` (`verifyToken`) — Logged-in user's orders & payment status only.
-- `PATCH /api/orders/:id` (`verifyToken`) — Ownership check: user can edit shipping address only while `orderStatus === 'Pending'`.
-- `DELETE /api/orders/:id` (`verifyToken`) — Ownership check: user can cancel/delete only while `orderStatus === 'Pending'`.
-- `GET /api/orders` (`verifyToken` + `verifyAdmin`) — All store orders and payments.
-- `PATCH /api/orders/:id/status` (`verifyToken` + `verifyAdmin`) — Enforce valid status flow: `Pending` → `Paid` → `Approved` → `Completed` (or `Cancelled`).
+- `GET /api/orders/my-orders` (`verifyToken`) — Logged-in user's orders & payment status, sorted newest first with top-level `meta: { page, limit, total, totalPages }` (`page=1`, `limit=12`, max `100`).
+- `PATCH /api/orders/:id` (`verifyToken`) — Ownership check: user can partially edit `shippingAddress` (`fullName`, `phone`, `street`, `city`; rejects empty objects) only while `orderStatus === 'Pending'`.
+- `DELETE /api/orders/:id` (`verifyToken`) — Ownership check: hard delete via `findByIdAndDelete` only while `orderStatus === 'Pending'`.
+- `GET /api/orders` (`verifyToken` + `verifyAdmin`) — All store orders and payments with optional `orderStatus`/`paymentStatus` filters, `userId` populated (`name email avatarUrl`), newest first, and top-level `meta` pagination (`page=1`, `limit=12`, max `100`).
+- `PATCH /api/orders/:id/status` (`verifyToken` + `verifyAdmin`) — Enforces status flow: `Pending` → `Paid` | `Cancelled`, `Paid` → `Approved` | `Cancelled`, `Approved` → `Completed` | `Cancelled` (`Completed` and `Cancelled` are terminal). Updates `orderStatus` only; server-verified payment handling (`paymentStatus: 'paid'`, `transactionId`, and `Saree.stock` decrement) stays in `POST /api/payments/verify`.
 
 ### Checkout & Payment Verification (Critical Business Rules)
 - `POST /api/orders/checkout` (`verifyToken`)
@@ -122,7 +122,8 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 2. **Phase 2 — Auth & Middleware (Complete):** `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/{validateRequest,verifyToken,verifyAdmin,verifySuperAdmin}.ts`, `src/app/interface/index.d.ts`, `src/app/routes/index.ts`).
 3. **Phase 3 — CRUD & Governance APIs (In Progress):**
    - **Sarees CRUD (Complete):** `GET /api/sarees`, `GET /api/sarees/:id`, `POST /api/sarees`, `PATCH /api/sarees/:id`, and `DELETE /api/sarees/:id` implemented (`src/app/modules/saree/`, registered at `/api/sarees` in `src/app/routes/index.ts`).
-   - **Remaining:** Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
+   - **Orders CRUD (Complete):** `GET /api/orders/my-orders`, `GET /api/orders`, `PATCH /api/orders/:id`, `DELETE /api/orders/:id`, and `PATCH /api/orders/:id/status` implemented (`src/app/modules/order/`, registered at `/api/orders` in `src/app/routes/index.ts`).
+   - **Remaining:** User Governance APIs and Dashboard Stats API.
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
 
