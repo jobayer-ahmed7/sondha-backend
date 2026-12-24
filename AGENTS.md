@@ -11,7 +11,7 @@
 - **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `cors` (configured for `CLIENT_URL`)
 - **Validation:** `zod` (v4) for all request body/query/param validation
 - **Payment Gateway:** SSLCommerz (Sandbox Mode) with mandatory server-side verification
-- **Folder Structure:** Module-based under `src/app/modules/{user,saree,order}/` (`*.interface.ts`, `*.model.ts`, plus upcoming validations/services/controllers/routes)
+- **Folder Structure:** Module-based under `src/app/modules/{auth,user,saree,order}/`, central router in `src/app/routes/index.ts`, shared middlewares in `src/app/middlewares/` (including `validateRequest.ts`), and helpers in `src/app/utils/` (including `jwt.ts`)
 
 ---
 
@@ -21,6 +21,7 @@ Never hardcode secrets. Required variables:
 - `PORT`
 - `MONGO_URI`
 - `JWT_SECRET`
+- `JWT_EXPIRES_IN` (optional, defaults to `'7d'`)
 - `PAYMENT_SECRET` (SSLCommerz store credentials)
 - `GOOGLE_CLIENT_ID`
 - `CLIENT_URL` (Frontend origin for CORS, e.g. `http://localhost:3000` / Vercel URL)
@@ -74,9 +75,9 @@ All 3 schemas use `timestamps: true` (`createdAt`, `updatedAt`) and live under `
 - Global error-handling middleware must catch Zod, Mongoose, and application errors cleanly.
 
 ### Auth Endpoints (Consumed by Frontend NextAuth)
-Return consistent JSON `{ user: { id, name, email, role, avatarUrl }, accessToken }` so NextAuth (`CredentialsProvider` and `GoogleProvider`) can store `accessToken` and `role` in its `httpOnly` session cookie:
-- `POST /api/auth/register` — Zod validation, hash password with `bcryptjs`, create user (`role: 'user'`), issue JWT (`userId`, `role`).
-- `POST /api/auth/login` — Zod validation, verify password, reject if `isBlocked === true`, issue JWT.
+Return consistent JSON envelope `{ success: true, message, data: { user: { id, name, email, role, avatarUrl }, accessToken } }` so NextAuth (`CredentialsProvider` and `GoogleProvider`) can store `accessToken` and `role` in its `httpOnly` session cookie:
+- `POST /api/auth/register` — Zod v4 validation (`name` min 2, valid `email`, `password` min 8, optional `avatarUrl`), reject duplicate email (`409`), hash password via `User` `pre('save')` hook (`bcryptjs`), force `role: 'user'` / `authProvider: 'local'`, issue JWT (`userId`, `role`), return `201`.
+- `POST /api/auth/login` — Zod v4 validation, reject invalid credentials (`401`), reject blocked users (`403`), reject Google-only accounts (`400`: `"This account uses Google sign-in. Please continue with Google."`), verify password with `bcryptjs`, issue JWT (`userId`, `role`), return `200`.
 - `POST /api/auth/google` — Verify Google ID token (`GOOGLE_CLIENT_ID`), find or create user (`authProvider: 'google'`), reject if `isBlocked === true`, issue JWT.
 
 ---
@@ -118,7 +119,7 @@ Return consistent JSON `{ user: { id, name, email, role, avatarUrl }, accessToke
 ## 6. Sequential Backend Build Checklist
 
 1. **Phase 1 — Setup & Models:** Configure `.env`, MongoDB Atlas connection, CORS, global error handler, and `User`, `Saree`, `Order` Mongoose schemas.
-2. **Phase 2 — Auth & Middleware:** Implement `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin`.
+2. **Phase 2 — Auth & Middleware:** `/api/auth/register` & `/api/auth/login` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/validateRequest.ts`, `src/app/routes/index.ts`). Remaining: `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin`.
 3. **Phase 3 — CRUD & Governance APIs:** Implement Sarees CRUD, Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.

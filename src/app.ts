@@ -3,6 +3,7 @@ import cors from 'cors';
 import config from './app/config';
 import globalErrorHandler from './app/middlewares/globalErrorHandler';
 import notFound from './app/middlewares/notFound';
+import router from './app/routes';
 
 const app: Application = express();
 
@@ -36,6 +37,9 @@ app.get('/', (_req: Request, res: Response) => {
     message: 'SondhaStore API is running',
   });
 });
+
+// API routes
+app.use('/api', router);
 
 // 404 handler
 app.use(notFound);
