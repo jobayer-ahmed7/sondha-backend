@@ -85,11 +85,11 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 ## 5. API Contract
 
 ### Sarees CRUD
-- `GET /api/sarees` (public) — Server-side search, filter (`category`, `fabric`, price range), sort (price/newest), and pagination (`page`, `limit`).
-- `GET /api/sarees/:id` (public) — Single saree details.
-- `POST /api/sarees` (`verifyToken` + `verifyAdmin` + Zod validation)
-- `PATCH /api/sarees/:id` (`verifyToken` + `verifyAdmin` + Zod validation)
-- `DELETE /api/sarees/:id` (`verifyToken` + `verifyAdmin`)
+- `GET /api/sarees` (public) — Server-side escaped case-insensitive regex `search` (`title`, `description`, `category`, `fabric`, `color`), exact case-insensitive `category`/`fabric` filters, `minPrice`/`maxPrice` range (`minPrice <= maxPrice`), `sort` (`newest` | `price_asc` | `price_desc`, default `newest`), `page` (default `1`), `limit` (default `12`, max `100`). Returns `{ success: true, message, meta: { page, limit, total, totalPages }, data: [...] }`.
+- `GET /api/sarees/:id` (public) — Single saree details (`400` on invalid ObjectId, `404` if not found).
+- `POST /api/sarees` (`verifyToken` + `verifyAdmin` + Zod v4 validation; `imageUrl` restricted to `http`/`https`, `stock` non-negative integer, `price >= 0`).
+- `PATCH /api/sarees/:id` (`verifyToken` + `verifyAdmin` + Zod v4 validation; rejects empty bodies).
+- `DELETE /api/sarees/:id` (`verifyToken` + `verifyAdmin`) — Hard delete via `findByIdAndDelete`.
 
 ### Orders CRUD
 - `GET /api/orders/my-orders` (`verifyToken`) — Logged-in user's orders & payment status only.
@@ -120,7 +120,9 @@ Return consistent JSON envelope `{ success: true, message, data: { user: { id, n
 
 1. **Phase 1 — Setup & Models:** Configure `.env`, MongoDB Atlas connection, CORS, global error handler, and `User`, `Saree`, `Order` Mongoose schemas.
 2. **Phase 2 — Auth & Middleware (Complete):** `/api/auth/register`, `/api/auth/login`, `/api/auth/google`, `verifyToken`, `verifyAdmin`, and `verifySuperAdmin` implemented (`src/app/modules/auth/`, `src/app/utils/jwt.ts`, `src/app/middlewares/{validateRequest,verifyToken,verifyAdmin,verifySuperAdmin}.ts`, `src/app/interface/index.d.ts`, `src/app/routes/index.ts`).
-3. **Phase 3 — CRUD & Governance APIs:** Implement Sarees CRUD, Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
+3. **Phase 3 — CRUD & Governance APIs (In Progress):**
+   - **Sarees CRUD (Complete):** `GET /api/sarees`, `GET /api/sarees/:id`, `POST /api/sarees`, `PATCH /api/sarees/:id`, and `DELETE /api/sarees/:id` implemented (`src/app/modules/saree/`, registered at `/api/sarees` in `src/app/routes/index.ts`).
+   - **Remaining:** Orders CRUD (ownership + status flow), User Governance APIs, and Dashboard Stats API.
 4. **Phase 4 — Checkout & Payment Verification:** Implement `POST /api/orders/checkout` (server-side price & stock check) and `POST /api/payments/verify` (SSLCommerz server verification + stock decrement).
 5. **Phase 5 — Deployment & Smoke Testing:** Deploy to Vercel, verify CORS & env vars, confirm role middleware blocks cross-role calls even with valid JWTs, verify payment & all 3 role accounts, and finalize `README.md`.
 
